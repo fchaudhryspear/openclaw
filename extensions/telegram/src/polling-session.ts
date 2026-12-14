@@ -23,6 +23,7 @@ import {
   createTelegramIngressWorker,
   type TelegramIngressWorkerFactory,
 } from "./telegram-ingress-worker.js";
+import { withTelegramIngress } from "./tracy-delivery-hold.js";
 import { createTelegramStatusPublisher } from "./transport-status.js";
 
 // Surfaced in logs and channel status when getUpdates returns 409; the only
@@ -269,7 +270,10 @@ export class TelegramPollingSession {
       await withTelegramApiErrorLogging({
         operation: "deleteWebhook",
         runtime: this.opts.runtime,
-        fn: () => bot.api.deleteWebhook({ drop_pending_updates: false }),
+        fn: () =>
+          withTelegramIngress("deletewebhook", () =>
+            bot.api.deleteWebhook({ drop_pending_updates: false }),
+          ),
       });
       this.#webhookCleared = true;
       return "ready";

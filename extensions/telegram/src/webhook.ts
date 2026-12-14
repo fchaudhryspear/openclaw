@@ -47,6 +47,7 @@ import { createTelegramBot } from "./bot.js";
 import { resolveTelegramTransport } from "./fetch.js";
 import { isRetryableTelegramApiError, isTelegramAuthenticationError } from "./network-errors.js";
 import { createTelegramTransportIngressMonitor } from "./telegram-ingress-drain-factory.js";
+import { withTelegramIngress } from "./tracy-delivery-hold.js";
 import { createTelegramStatusPublisher } from "./transport-status.js";
 import { createTelegramLegacyWebhookAuthLimiter } from "./webhook-legacy.js";
 import {
@@ -463,11 +464,13 @@ export async function startTelegramWebhook(opts: {
         operation: "setWebhook",
         runtime,
         fn: () =>
-          bot.api.setWebhook(publicUrl, {
-            secret_token: secret,
-            allowed_updates: resolveTelegramAllowedUpdates(),
-            certificate: opts.webhookCertPath ? new InputFile(opts.webhookCertPath) : undefined,
-          }),
+          withTelegramIngress("setwebhook", () =>
+            bot.api.setWebhook(publicUrl, {
+              secret_token: secret,
+              allowed_updates: resolveTelegramAllowedUpdates(),
+              certificate: opts.webhookCertPath ? new InputFile(opts.webhookCertPath) : undefined,
+            }),
+          ),
       });
     } catch (err) {
       status.noteError(

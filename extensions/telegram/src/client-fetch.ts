@@ -14,7 +14,7 @@ import {
   withoutTelegramRequestAuthority,
 } from "./request-authority.js";
 import { getTelegramUploadBytes, resolveTelegramRequestTimeoutMs } from "./request-timeouts.js";
-import { holdTelegramDelivery } from "./tracy-delivery-hold.js";
+import { holdTelegramDelivery, telegramRequestHeld } from "./tracy-delivery-hold.js";
 
 type TelegramFetchInput = Parameters<NonNullable<ApiClientOptions["fetch"]>>[0];
 type TelegramFetchInit = Parameters<NonNullable<ApiClientOptions["fetch"]>>[1];
@@ -65,7 +65,8 @@ export function createTelegramClientFetch(params: {
   transport?: Partial<Pick<TelegramTransport, "forceFallback" | "sourceFetch">>;
 }): TelegramCompatFetch {
   // Capture the resolved account at construction, before any request or retry.
-  const held = holdTelegramDelivery(params.accountId, params.ownerAgentId);
+  const accountId = params.accountId;
+  const held = holdTelegramDelivery(accountId, params.ownerAgentId);
   const callFetch = params.fetchImpl as unknown as TelegramCompatFetch;
   const isRawSourceFetch =
     params.transport?.sourceFetch !== undefined &&
@@ -74,7 +75,7 @@ export function createTelegramClientFetch(params: {
     const effect = captureEffectAuthority();
     const assertCurrent = getTelegramRequestAuthority(init);
     const method = extractTelegramApiMethod(input);
-    if (held && method !== "getme" && method !== "getupdates" && method !== "getwebhookinfo") {
+    if (telegramRequestHeld(held, accountId, method)) {
       throw new PlatformMessageNotDispatchedError("tracy_external_release_disabled", {
         cause: new Error("Tracy external delivery is on hold"),
         retryable: false,

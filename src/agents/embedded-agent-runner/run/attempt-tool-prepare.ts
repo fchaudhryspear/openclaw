@@ -482,7 +482,8 @@ export async function prepareEmbeddedAttemptToolBase(params: {
         registerRunCleanup: (cleanup) => generationCleanups.push(cleanup),
         inboundEventKind: attempt.currentInboundEventKind,
         inputProvenance: attempt.inputProvenance,
-        disableMessageTool: attempt.disableMessageTool,
+        disableMessageTool:
+          pluginExecutionAuthority?.grant.externalDelivery === "held" || attempt.disableMessageTool,
         retainUnavailableMessageTool: true,
         onMessageToolAvailability: (available) => {
           messageToolAvailable = available;

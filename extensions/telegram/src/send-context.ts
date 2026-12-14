@@ -38,7 +38,7 @@ import {
   normalizeTelegramLookupTarget,
   TELEGRAM_INVALID_TOPIC_ID_MESSAGE,
 } from "./targets.js";
-import { holdTelegramDelivery } from "./tracy-delivery-hold.js";
+import { holdTelegramDelivery, telegramRouteHeld } from "./tracy-delivery-hold.js";
 
 export type TelegramApi = Bot["api"];
 export type TelegramApiOverride = Partial<TelegramApi>;
@@ -282,13 +282,6 @@ export async function withTelegramApiContext<T>(
   },
   operation: (context: TelegramApiContext) => Promise<T>,
 ): Promise<T> {
-  const signals = [opts.accountId, opts.ownerAgentId, opts.agentId, opts.sessionKey];
-  if (signals.some(Boolean) && holdTelegramDelivery(...signals)) {
-    throw new PlatformMessageNotDispatchedError("tracy_external_release_disabled", {
-      cause: new Error("Tracy external delivery is on hold"),
-      retryable: false,
-    });
-  }
   const cfg = requireRuntimeConfig(opts.cfg, "Telegram API context");
   const account = resolveTelegramAccount({
     cfg,
@@ -305,8 +298,20 @@ export async function withTelegramApiContext<T>(
       retryable: false,
     });
   }
-  // Check resolved ownership even when a caller supplies an API object.
-  if (holdTelegramDelivery(account.accountId, ownerAgentId)) {
+  // Admit this concrete request once, before accepting even an injected API.
+  // No new config or role lookup at the retry boundary.
+  opts.assertPlatformSendAuthorized?.();
+  const routeHeld =
+    telegramRouteHeld(account.accountId) ||
+    holdTelegramDelivery(
+      account.accountId,
+      ownerAgentId,
+      opts.accountId,
+      opts.ownerAgentId,
+      opts.agentId,
+      opts.sessionKey,
+    );
+  if (routeHeld) {
     throw new PlatformMessageNotDispatchedError("tracy_external_release_disabled", {
       cause: new Error("Tracy external delivery is on hold"),
       retryable: false,

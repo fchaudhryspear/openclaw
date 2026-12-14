@@ -54,7 +54,7 @@ import { buildInlineKeyboard, reactMessageTelegram } from "../send.js";
 import { recordSentMessage } from "../sent-message-cache.js";
 import { resolveTelegramTargetChatType } from "../targets.js";
 import { planTelegramTextDeliveryPages } from "../telegram-text-delivery.js";
-import { holdTelegramDelivery } from "../tracy-delivery-hold.js";
+import { holdTelegramDelivery, telegramRouteHeld } from "../tracy-delivery-hold.js";
 import { emitTelegramMessageSentHooks } from "./delivery.hooks.js";
 import { maybePinFirstDeliveredMessage } from "./delivery.pin.js";
 import { resolveTelegramReplyId, type TelegramThreadSpec } from "./helpers.js";
@@ -540,6 +540,7 @@ async function deliverReplyPlan(
   createPlan: (replies: ReplyPayload[]) => ReturnType<typeof createOutboundPayloadPlan>,
 ) {
   if (
+    telegramRouteHeld(params.accountId) ||
     holdTelegramDelivery(
       params.accountId,
       params.ownerAgentId,

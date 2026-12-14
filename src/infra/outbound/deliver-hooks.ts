@@ -121,6 +121,7 @@ export function buildProjectedInboundMessageSendingBeforeDeliver(
       to: replyTarget,
       channel: hookCtx.channelId,
       accountId: hookCtx.accountId,
+      agentId: finalized.AgentId,
       replyToId: payload.replyToId ?? finalized.ReplyToIdFull ?? finalized.ReplyToId,
       threadId: finalized.MessageThreadId,
       sessionKey: finalized.SessionKey,
@@ -159,6 +160,9 @@ export async function applyMessageSendingHook(params: {
   let group: ReturnType<typeof getGroupThreadDispatchContext>;
   try {
     group = getGroupThreadDispatchContext();
+    if (group?.ctx.TurnGrant?.externalDelivery === "held") {
+      return held();
+    }
     const ids = [params.accountId, params.agentId, params.sessionKey, group?.ctx.SessionKey]
       .map((id) => id?.trim().toLowerCase())
       .filter(Boolean);
