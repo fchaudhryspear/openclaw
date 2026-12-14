@@ -102,6 +102,8 @@ export async function createTelegramBotCore(
       network: telegramCfg.network,
     });
   const finalFetch = createTelegramClientFetch({
+    accountId: account.accountId,
+    ownerAgentId,
     fetchImpl: asTelegramClientFetch(telegramTransport.fetch),
     shutdownSignal: opts.fetchAbortSignal,
     transport: telegramTransport,
