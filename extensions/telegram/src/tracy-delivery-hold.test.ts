@@ -32,7 +32,9 @@ describe("Telegram delivery admission", () => {
       const tracy = i % 2 === 0;
       const agent = tracy ? "tracy" : "main";
       return withTelegramRoute(shared, agent, undefined, false, async () => {
-        await new Promise<void>((resolve) => setImmediate(resolve));
+        await new Promise<void>((resolve) => {
+          setImmediate(resolve);
+        });
         for (const method of [
           "sendmessagedraft",
           "sendmessage",

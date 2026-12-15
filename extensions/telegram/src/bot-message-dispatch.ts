@@ -150,7 +150,6 @@ const dispatchAdmittedTelegramMessage = async (
   dispatchStartedAt: number,
 ): Promise<TelegramDispatchResult> => {
   const {
-    context,
     bot,
     cfg,
     runtime,

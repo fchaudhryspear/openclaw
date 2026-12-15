@@ -6,7 +6,7 @@ function client(accountId: string, calls: string[]) {
   const invoke = createTelegramClientFetch({
     accountId,
     ownerAgentId: accountId,
-    fetchImpl: asTelegramClientFetch(async (url) => {
+    fetchImpl: asTelegramClientFetch(async (url: unknown) => {
       calls.push(String(url).split("/").pop() ?? "");
       return new Response(null, { status: 200 });
     }),

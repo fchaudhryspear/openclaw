@@ -85,10 +85,22 @@ it.each(["default Telegram", "rich Telegram", "direct text/media"] as const)(
   "preserves the %s transport contract",
   async (mode) => {
     const { send, params: base } = createTextDelivery(mode);
-    expect(await deliver({ ...base, payloads })).toHaveLength(payloads.length);
+    const route = base.channel === "telegram" ? { accountId: "main" } : {};
+    expect(await deliver({ ...base, ...route, payloads })).toHaveLength(payloads.length);
     expect(send.mock.calls.map(([to, text]) => [to, text])).toEqual(
       fixtures.map(({ text, plainText }) => ["12345", mode === "rich Telegram" ? text : plainText]),
     );
+  },
+);
+
+it.each(["default Telegram", "rich Telegram"] as const)(
+  "suppresses anonymous and held %s delivery before calling the sender",
+  async (mode) => {
+    const { send, params } = createTextDelivery(mode);
+    for (const accountId of [undefined, "tracy"]) {
+      expect(await deliver({ ...params, accountId, payloads })).toHaveLength(0);
+    }
+    expect(send).not.toHaveBeenCalled();
   },
 );
 

@@ -43,14 +43,13 @@ export function withTelegramRoute<T>(
   route ??= new AsyncLocalStorage<Route>();
   const parent = route.getStore();
   const account = accountId?.trim().toLowerCase();
-  const held = Boolean(
+  const held =
     !account ||
     !agentId?.trim() ||
     parent?.held ||
     admittedHold ||
     (parent && parent.account !== account) ||
-    holdTelegramDelivery(account, agentId, sessionKey),
-  );
+    holdTelegramDelivery(account, agentId, sessionKey);
   return route.run(Object.freeze({ held, account }), operation);
 }
 
