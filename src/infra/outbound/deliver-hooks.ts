@@ -121,6 +121,7 @@ export function buildProjectedInboundMessageSendingBeforeDeliver(
       to: replyTarget,
       channel: hookCtx.channelId,
       accountId: hookCtx.accountId,
+      agentId: finalized.AgentId,
       replyToId: payload.replyToId ?? finalized.ReplyToIdFull ?? finalized.ReplyToId,
       threadId: finalized.MessageThreadId,
       sessionKey: finalized.SessionKey,
@@ -140,6 +141,7 @@ export async function applyMessageSendingHook(params: {
   to: string;
   channel: string;
   accountId?: string;
+  agentId?: string;
   replyToId?: string | null;
   threadId?: string | number | null;
   sessionKey?: string;
@@ -149,11 +151,34 @@ export async function applyMessageSendingHook(params: {
     changed: false,
     payload: params.payload,
   });
+  // A plugin outage cannot remove this temporary deployment hold.
+  const held = (): PayloadSendingHookResult => ({
+    ...unchanged(),
+    cancelled: true,
+    hookEffect: { cancelReason: "tracy_external_release_disabled" },
+  });
+  let group: ReturnType<typeof getGroupThreadDispatchContext>;
+  try {
+    group = getGroupThreadDispatchContext();
+    if (group?.ctx.TurnGrant?.externalDelivery === "held") {
+      return held();
+    }
+    const ids = [params.accountId, params.agentId, params.sessionKey, group?.ctx.SessionKey]
+      .map((id) => id?.trim().toLowerCase())
+      .filter(Boolean);
+    if (
+      (params.channel === "telegram" && ids.length === 0) ||
+      ids.some((id) => id === "tracy" || id === "agent:tracy" || id?.startsWith("agent:tracy:"))
+    ) {
+      return held();
+    }
+  } catch {
+    return held();
+  }
   if (!params.enabled) {
     return unchanged();
   }
   try {
-    const group = getGroupThreadDispatchContext();
     const sendingResult = await params.hookRunner!.runMessageSending(
       {
         to: params.to,

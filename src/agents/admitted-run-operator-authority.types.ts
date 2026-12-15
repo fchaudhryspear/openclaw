@@ -20,6 +20,8 @@ export type TurnGrant = Readonly<{
   skillAuthoring: boolean;
   questionReplace: boolean;
   commands: "none" | "all";
+  /** Deployment hold. This flag cannot grant delivery authority. */
+  externalDelivery?: "held";
 }>;
 
 export type AdmittedRunOperatorAuthority = Readonly<{

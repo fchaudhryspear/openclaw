@@ -200,6 +200,7 @@ export async function prepareStructuredOutboundPayloadBatch(
           to: params.to,
           channel: params.channel,
           accountId: params.accountId,
+          agentId: params.session?.agentId,
           replyToId: resolveCurrentReplyTo(payload).replyToId,
           threadId: params.threadId,
           sessionKey: sessionKeyForHooks,

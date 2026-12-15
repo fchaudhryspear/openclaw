@@ -186,7 +186,22 @@ export async function deliverOutboundPayloadsWithQueueCleanup(
   };
   let generation: Awaited<ReturnType<typeof prepareOutboundDeliveryGeneration>> | undefined;
   let writer: Awaited<ReturnType<typeof prepareSessionWriterDeliveryAuthority>> | undefined;
+  // Freeze the durable request's route once, including on queue recovery.
+  const routedIds = [params.accountId, params.session?.agentId, params.session?.key]
+    .map((id) => id?.trim().toLowerCase())
+    .filter(Boolean);
+  const deliveryHeld =
+    (params.channel === "telegram" && !routedIds.length) ||
+    routedIds.some(
+      (id) => id === "tracy" || id === "agent:tracy" || id?.startsWith("agent:tracy:"),
+    );
   const assertPlatformSendAuthorized = (): void => {
+    if (deliveryHeld) {
+      throw new PlatformMessageNotDispatchedError("tracy_external_release_disabled", {
+        cause: new Error("Delivery held at request admission"),
+        retryable: false,
+      });
+    }
     throwIfAborted(params.abortSignal);
     assertSessionWriterDeliveryAuthorized(writer?.authority);
   };

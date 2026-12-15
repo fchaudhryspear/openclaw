@@ -1,4 +1,5 @@
 import type { ApiClientOptions } from "grammy";
+import { PlatformMessageNotDispatchedError } from "openclaw/plugin-sdk/error-runtime";
 import { captureEffectAuthority, responseWithRelease } from "openclaw/plugin-sdk/fetch-runtime";
 import { extractTelegramApiMethod } from "./api-root.js";
 import type { TelegramTransport } from "./fetch.js";
@@ -13,6 +14,7 @@ import {
   withoutTelegramRequestAuthority,
 } from "./request-authority.js";
 import { getTelegramUploadBytes, resolveTelegramRequestTimeoutMs } from "./request-timeouts.js";
+import { holdTelegramDelivery, telegramRequestHeld } from "./tracy-delivery-hold.js";
 
 type TelegramFetchInput = Parameters<NonNullable<ApiClientOptions["fetch"]>>[0];
 type TelegramFetchInit = Parameters<NonNullable<ApiClientOptions["fetch"]>>[1];
@@ -55,11 +57,16 @@ const TELEGRAM_TIMEOUT_FALLBACK_METHODS = new Set([
 ]);
 
 export function createTelegramClientFetch(params: {
+  accountId?: string;
+  ownerAgentId?: string;
   fetchImpl: TelegramClientFetch;
   timeoutSeconds?: unknown;
   shutdownSignal?: unknown;
   transport?: Partial<Pick<TelegramTransport, "forceFallback" | "sourceFetch">>;
 }): TelegramCompatFetch {
+  // Capture the resolved account at construction, before any request or retry.
+  const accountId = params.accountId;
+  const held = holdTelegramDelivery(accountId, params.ownerAgentId);
   const callFetch = params.fetchImpl as unknown as TelegramCompatFetch;
   const isRawSourceFetch =
     params.transport?.sourceFetch !== undefined &&
@@ -68,6 +75,12 @@ export function createTelegramClientFetch(params: {
     const effect = captureEffectAuthority();
     const assertCurrent = getTelegramRequestAuthority(init);
     const method = extractTelegramApiMethod(input);
+    if (telegramRequestHeld(held, accountId, method)) {
+      throw new PlatformMessageNotDispatchedError("tracy_external_release_disabled", {
+        cause: new Error("Tracy external delivery is on hold"),
+        retryable: false,
+      });
+    }
     const requestTimeoutMs = resolveTelegramRequestTimeoutMs(
       method,
       params.timeoutSeconds,

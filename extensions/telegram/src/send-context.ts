@@ -38,6 +38,7 @@ import {
   normalizeTelegramLookupTarget,
   TELEGRAM_INVALID_TOPIC_ID_MESSAGE,
 } from "./targets.js";
+import { holdTelegramDelivery, telegramRouteHeld } from "./tracy-delivery-hold.js";
 
 export type TelegramApi = Bot["api"];
 export type TelegramApiOverride = Partial<TelegramApi>;
@@ -130,6 +131,7 @@ function closeCachedTelegramClientOptions(entry: CachedTelegramClientOptions): v
 
 function resolveTelegramClientOptions(
   account: ResolvedTelegramAccount,
+  ownerAgentId: string,
 ): CachedTelegramClientOptions {
   const proxyKey = account.config.proxy?.trim() ?? "";
   const autoSelectFamily = account.config.network?.autoSelectFamily;
@@ -137,7 +139,7 @@ function resolveTelegramClientOptions(
     typeof autoSelectFamily === "boolean" ? String(autoSelectFamily) : "default";
   const dnsResultOrderKey = account.config.network?.dnsResultOrder ?? "default";
   const apiRootKey = account.config.apiRoot?.trim() ?? "";
-  const cacheKey = `${account.accountId}::${proxyKey}::${autoSelectFamilyKey}::${dnsResultOrderKey}::${apiRootKey}`;
+  const cacheKey = `${ownerAgentId}::${account.accountId}::${proxyKey}::${autoSelectFamilyKey}::${dnsResultOrderKey}::${apiRootKey}`;
   const cached = telegramClientOptionsCache.get(cacheKey);
   if (cached) {
     return cached;
@@ -146,6 +148,8 @@ function resolveTelegramClientOptions(
   const proxyFetch = proxyKey ? makeProxyFetch(proxyKey) : undefined;
   const transport = resolveTelegramTransport(proxyFetch, { network: account.config.network });
   const fetchImpl = createTelegramClientFetch({
+    accountId: account.accountId,
+    ownerAgentId,
     fetchImpl: asTelegramClientFetch(transport.fetch),
     transport,
   });
@@ -268,6 +272,9 @@ export async function withTelegramApiContext<T>(
   opts: {
     token?: string;
     accountId?: string;
+    ownerAgentId?: string;
+    agentId?: string;
+    sessionKey?: string;
     api?: TelegramApiOverride;
     cfg: OpenClawConfig;
     signal?: AbortSignal;
@@ -291,11 +298,30 @@ export async function withTelegramApiContext<T>(
       retryable: false,
     });
   }
+  // Admit this concrete request once, before accepting even an injected API.
+  // No new config or role lookup at the retry boundary.
+  opts.assertPlatformSendAuthorized?.();
+  const routeHeld =
+    telegramRouteHeld(account.accountId) ||
+    holdTelegramDelivery(
+      account.accountId,
+      ownerAgentId,
+      opts.accountId,
+      opts.ownerAgentId,
+      opts.agentId,
+      opts.sessionKey,
+    );
+  if (routeHeld) {
+    throw new PlatformMessageNotDispatchedError("tracy_external_release_disabled", {
+      cause: new Error("Tracy external delivery is on hold"),
+      retryable: false,
+    });
+  }
   let api: TelegramApi;
   if (opts.api) {
     api = opts.api as TelegramApi;
   } else {
-    const client = resolveTelegramClientOptions(account);
+    const client = resolveTelegramClientOptions(account, ownerAgentId);
     const fetch = client.clientOptions.fetch;
     const clientOptions = opts.assertPlatformSendAuthorized
       ? {

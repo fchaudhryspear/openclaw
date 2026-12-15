@@ -155,6 +155,7 @@ export function registerOutboundImageProjectionTests({
       prepare(operation, {
         cfg: {},
         channel: "telegram",
+        accountId: "main",
         to: "12345",
         payloads,
         replyPayloadSendingHook: {

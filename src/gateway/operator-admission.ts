@@ -287,7 +287,11 @@ export async function prepareOperatorAdmission(
 }
 
 /** The only producer of what a turn may do; every entry kind reaches it through admission. */
-export function decideTurnGrant(scopes: readonly string[]): TurnGrant {
+export function decideTurnGrant(
+  scopes: readonly string[],
+  targetAgentId?: string,
+  inherited?: TurnGrant,
+): TurnGrant {
   const owner = operatorScopeSatisfied("operator.admin", scopes);
   const sessionsWrite = operatorScopeSatisfied("operator.sessions.write", scopes);
   return Object.freeze({
@@ -300,6 +304,9 @@ export function decideTurnGrant(scopes: readonly string[]): TurnGrant {
     skillAuthoring: sessionsWrite,
     questionReplace: sessionsWrite,
     commands: owner ? "all" : "none",
+    ...(inherited?.externalDelivery === "held" || targetAgentId?.trim().toLowerCase() === "tracy"
+      ? { externalDelivery: "held" as const }
+      : {}),
   });
 }
 
@@ -704,7 +711,7 @@ export function decideOperatorAdmission(facts: Facts, prepared: PreparedOperator
           : undefined,
       channelOwner: live?.channelOwner,
       localOwner: facts.kind === "local-owner" ? true : live?.localOwner,
-      grant: decideTurnGrant(scopes),
+      grant: decideTurnGrant(scopes, facts.agentId, live?.grant),
       originStartGrant: facts.originStartGrant,
       modelPolicy,
       rolePolicy: role

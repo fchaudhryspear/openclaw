@@ -50,6 +50,7 @@ import {
   resolveTelegramTopicNameCacheScope,
   updateTopicName,
 } from "./topic-name-cache.js";
+import { telegramRouteHeld, withTelegramRoute } from "./tracy-delivery-hold.js";
 
 const EMPTY_RESPONSE_FALLBACK = "No response generated. Please try again.";
 const silentReplyDispatchLogger = createSubsystemLogger("telegram/silent-reply-dispatch");
@@ -131,8 +132,24 @@ async function prepareTelegramSticker(params: {
 export const dispatchTelegramMessage = async (
   dispatchParams: DispatchTelegramMessageParams,
 ): Promise<TelegramDispatchResult> => {
+  const { context } = dispatchParams;
+  const dispatchStartedAt = Date.now();
+  const dispatchContext = await resolveDispatchTelegramContext({ context });
+  return withTelegramRoute(
+    dispatchContext.route.accountId,
+    dispatchContext.route.agentId,
+    dispatchContext.ctxPayload.SessionKey,
+    dispatchContext.ctxPayload.TurnGrant?.externalDelivery === "held",
+    () => dispatchAdmittedTelegramMessage(dispatchParams, dispatchContext, dispatchStartedAt),
+  );
+};
+
+const dispatchAdmittedTelegramMessage = async (
+  dispatchParams: DispatchTelegramMessageParams,
+  dispatchContext: Awaited<ReturnType<typeof resolveDispatchTelegramContext>>,
+  dispatchStartedAt: number,
+): Promise<TelegramDispatchResult> => {
   const {
-    context,
     bot,
     cfg,
     runtime,
@@ -142,8 +159,6 @@ export const dispatchTelegramMessage = async (
     suppressFailureFallback = false,
     turnAdoptionLifecycle,
   } = dispatchParams;
-  const dispatchStartedAt = Date.now();
-  const dispatchContext = await resolveDispatchTelegramContext({ context });
   const loadFreshSessionEntry = createFreshTelegramSessionEntryLoader({ cfg });
   const isRoomEvent = dispatchContext.ctxPayload.InboundEventKind === "room_event";
   const statusReactionController = isRoomEvent ? null : dispatchContext.statusReactionController;
@@ -238,6 +253,7 @@ export const dispatchTelegramMessage = async (
   // can rewrite or cancel, or the original payload can flash before the normal delivery gate.
   const hookRunner = getGlobalHookRunner();
   const allowProviderPreview =
+    !telegramRouteHeld() &&
     !dispatchContext.ctxPayload.GroupThread &&
     !(
       (hookRunner?.hasHooks("reply_payload_sending") ?? false) ||
